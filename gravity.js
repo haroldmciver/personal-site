@@ -15,12 +15,7 @@
   var lastPointerY = 0;
   var pointerVx = 0;
   var pointerVy = 0;
-  var gravityX = 0;
-  var gravityY = 0.58;
-  var baseGravity = 0.58;
-  var lastAccel = null;
-  var lastShakeTime = 0;
-  var sensorsAttached = false;
+  var gravity = 0.58;
 
   function splitParagraphsIntoWords() {
     var paragraphs = intro.querySelectorAll("p:not(.intro-links)");
@@ -122,24 +117,21 @@
     if (cx < minCx) {
       b.x = minCx - b.width * 0.5;
       b.vx = Math.abs(b.vx) > 0.8 ? Math.abs(b.vx) * b.restitution : 0;
-      if (gravityX < 0) b.vy *= 0.86;
       b.angularVelocity *= 0.82;
     } else if (cx > maxCx) {
       b.x = maxCx - b.width * 0.5;
       b.vx = Math.abs(b.vx) > 0.8 ? -Math.abs(b.vx) * b.restitution : 0;
-      if (gravityX > 0) b.vy *= 0.86;
       b.angularVelocity *= 0.82;
     }
 
     if (cy < minCy) {
       b.y = minCy - b.height * 0.5;
       b.vy = Math.abs(b.vy) > 1.1 ? Math.abs(b.vy) * b.restitution : 0;
-      if (gravityY < 0) b.vx *= 0.86;
       b.angularVelocity *= 0.8;
     } else if (cy > maxCy) {
       b.y = maxCy - b.height * 0.5;
       b.vy = Math.abs(b.vy) > 1.1 ? -Math.abs(b.vy) * b.restitution : 0;
-      if (gravityY > 0) b.vx *= 0.86;
+      b.vx *= 0.86;
       b.angularVelocity *= 0.8;
     }
   }
@@ -258,8 +250,7 @@
         var b = bodies[i];
         if (b === draggedBody) continue;
 
-        b.vy += gravityY * dt;
-        b.vx += gravityX * dt;
+        b.vy += gravity * dt;
         b.vx *= 0.996;
         b.vy *= 0.996;
         b.x += b.vx * dt;
@@ -354,128 +345,8 @@
     }
   }
 
-  function getScreenAngle() {
-    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
-      return window.screen.orientation.angle;
-    }
-    if (typeof window.orientation === "number") {
-      return window.orientation;
-    }
-    return 0;
-  }
-
-  function onDeviceOrientation(e) {
-    if (!active || e.beta === null || e.gamma === null) return;
-
-    var betaRad = (e.beta * Math.PI) / 180;
-    var gammaRad = (e.gamma * Math.PI) / 180;
-
-    // Raw phone-frame gravity: tilting right increases gamma, tilting upright increases beta
-    var rawX = Math.sin(gammaRad);
-    var rawY = Math.sin(betaRad);
-
-    // Rotate vector to match current screen orientation
-    var angle = getScreenAngle();
-    var gx = rawX;
-    var gy = rawY;
-    if (angle === 90) {
-      gx = -rawY;
-      gy = rawX;
-    } else if (angle === -90 || angle === 270) {
-      gx = rawY;
-      gy = -rawX;
-    } else if (angle === 180) {
-      gx = -rawX;
-      gy = -rawY;
-    }
-
-    var mag = Math.hypot(gx, gy);
-    if (mag > 0.08) {
-      var scale = Math.min(mag, 1) * baseGravity / mag;
-      gravityX = gx * scale;
-      gravityY = gy * scale;
-    } else {
-      gravityX = 0;
-      gravityY = baseGravity * 0.25;
-    }
-  }
-
-  function onDeviceMotion(e) {
-    if (!active) return;
-    var acc = e.acceleration && e.acceleration.x !== null
-      ? e.acceleration
-      : e.accelerationIncludingGravity;
-    if (!acc || acc.x === null) return;
-
-    if (lastAccel) {
-      var dx = acc.x - lastAccel.x;
-      var dy = acc.y - lastAccel.y;
-      var dz = acc.z - lastAccel.z;
-      var delta = Math.hypot(dx, dy, dz);
-      var now = performance.now();
-
-      if (delta > 16 && now - lastShakeTime > 320) {
-        lastShakeTime = now;
-        var strength = Math.min(delta * 0.45, 18);
-        for (var i = 0; i < bodies.length; i += 1) {
-          var b = bodies[i];
-          if (b === draggedBody) continue;
-          b.vx += (Math.random() - 0.5) * strength;
-          b.vy += (Math.random() - 0.5) * strength - gravityY * 6;
-          b.angularVelocity += (Math.random() - 0.5) * 0.16;
-        }
-      }
-    }
-
-    lastAccel = { x: acc.x, y: acc.y, z: acc.z };
-  }
-
-  function attachSensors() {
-    if (sensorsAttached) return;
-    sensorsAttached = true;
-    window.addEventListener("deviceorientation", onDeviceOrientation);
-    window.addEventListener("devicemotion", onDeviceMotion);
-  }
-
-  function detachSensors() {
-    if (!sensorsAttached) return;
-    sensorsAttached = false;
-    window.removeEventListener("deviceorientation", onDeviceOrientation);
-    window.removeEventListener("devicemotion", onDeviceMotion);
-    lastAccel = null;
-    gravityX = 0;
-    gravityY = baseGravity;
-  }
-
-  function requestSensorPermissions() {
-    var requests = [];
-    if (typeof DeviceOrientationEvent !== "undefined" &&
-        typeof DeviceOrientationEvent.requestPermission === "function") {
-      requests.push(
-        DeviceOrientationEvent.requestPermission().catch(function () { return "denied"; })
-      );
-    }
-    if (typeof DeviceMotionEvent !== "undefined" &&
-        typeof DeviceMotionEvent.requestPermission === "function") {
-      requests.push(
-        DeviceMotionEvent.requestPermission().catch(function () { return "denied"; })
-      );
-    }
-    if (requests.length === 0) {
-      attachSensors();
-      return;
-    }
-    Promise.all(requests).then(function (results) {
-      if (results.some(function (r) { return r === "granted"; })) {
-        attachSensors();
-      }
-    });
-  }
-
   function activateGravity() {
     active = true;
-    gravityX = 0;
-    gravityY = baseGravity;
     splitParagraphsIntoWords();
     bodies = createBodies();
 
@@ -496,7 +367,6 @@
     active = false;
     draggedBody = null;
     activePointerId = null;
-    detachSensors();
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId);
       rafId = null;
@@ -529,7 +399,6 @@
 
   function handleButtonClick() {
     if (!active) {
-      requestSensorPermissions();
       activateGravity();
     } else {
       resetGravity();
